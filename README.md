@@ -9,6 +9,9 @@ Nokia S60 3rd Edition phones (developed on the Nokia N79):
 2. **Python 2.2 checkers** (`check_py22.py`, `check_ints.py`): catch the syntax, builtins and integer
    traps that a modern Python 3 / 2.7 lets through but Python 2.2 on the phone does not.
 3. **Notes** on Python 2.2 and PyS60 UI/sockets, and a few drop-in snippets.
+4. **For Python for S60 2.0** (Python 2.5, e.g. the Nokia 808): `py25/rjson.py` (JSON, since
+   PyS60 2.0 has no `json` module), `py25/adts.py` (AAC in fragmented MP4 to a plain ADTS `.aac`,
+   streaming, plus HLS packed-audio helpers) and `tools/check_py25.py`.
 
 All of it comes out of [RetroTele](https://github.com/manojanasuri16/RetroTele),
 [RetroSend](https://github.com/manojanasuri16/RetroSend) and
@@ -96,13 +99,51 @@ in this setup): a pass is not proof, a failure is a real problem. See [docs/PYTH
   [PYS60-NOTES.md](https://github.com/manojanasuri16/RetroSend/blob/main/docs/PYS60-NOTES.md) has the socket internals.
 - `examples/safedraw.py`: the `SafeDraw` wrapper that makes every `graphics.Image` coordinate a plain int.
 
+## 4. Python for S60 2.0 helpers (`py25/`)
+
+From [RetroYTM](https://github.com/manojanasuri16/RetroYTM). Pure Python, no native code; they run
+on Python 2.5 (PyS60 2.0), 2.7 and 3.
+
+- **`rjson.py`**: `loads(text_or_utf8_bytes)` and `dumps(obj)` (ASCII output with `\u` escapes).
+  One compiled regular expression and an explicit stack, no recursion, so deep answers do not hit
+  the phone's small stack. Surrogate pairs are handled. Raises `ValueError` on bad input.
+
+  ```python
+  import rjson
+  d = rjson.loads(open('answer.json', 'rb').read())
+  body = rjson.dumps({'query': u'caf\u00e9'})
+  ```
+- **`adts.py`**: `Converter().feed(bytes)` takes an MP4 audio stream (ftyp, moov, then moof+mdat
+  fragments, e.g. a DASH/progressive AAC download) as it arrives and returns the ADTS bytes that are
+  complete so far; `seconds()` is the length converted. The output is byte for byte what
+  `ffmpeg -i in.m4a -c copy -f adts out.aac` writes, and S60's `audio.Sound` plays it from the first
+  frame, so playback can start while the file still grows. For HLS "packed audio" segments
+  (an ID3 tag, then ADTS frames): `strip_id3(segment)` and `count_frames(adts)` -> `(frames, rate)`.
+
+  ```python
+  import adts
+  c = adts.Converter()
+  out = open('song.aac', 'ab')
+  for chunk in chunks:          # ranged downloads of the .m4a
+      out.write(c.feed(chunk))
+  ```
+- **`tools/check_py25.py FILE...`**: flags constructs newer than Python 2.5 (`with`, `except ... as`,
+  `b''` literals, `str.format`, set/dict comprehensions, `next()`, the `json` module, ...) and
+  non-ASCII bytes. Use it together with
+  `python2.7 -m py_compile`.
+
+Tests: `python3 py25/tests/test_py25.py` (8 tests, also on Python 2.7; the AAC fixture is a
+synthetic sine tone made with ffmpeg). Status: PC tests pass; the same files run on a real Nokia 808
+inside RetroYTM 0.2.0 (song playback confirmed by the owner). Only AAC-LC tested; HE-AAC untested.
+
 ## Layout
 
 ```
 rscfix/rscfix.cpp, appuifwmodule.rsc, group/   the on-install copier and its Symbian build files
 build_rscfix.sh                                 builds it with GnuPoc
-tools/                                          check_py22.py, check_ints.py, py2sis_rscfix.py, ensymble-openssl.patch
+tools/                                          check_py22.py, check_ints.py, check_py25.py, py2sis_rscfix.py, ensymble-openssl.patch
 examples/safedraw.py
+py25/rjson.py, adts.py, tests/                  PyS60 2.0 helpers and their tests
 docs/
 ```
 
@@ -112,4 +153,4 @@ MIT, see [LICENSE](LICENSE). `appuifwmodule.rsc` is Python for S60's, Apache 2.0
 
 ## Part of the RetroArchive ecosystem
 
-Extracted from [RetroTele](https://github.com/manojanasuri16/RetroTele), [RetroTorch](https://github.com/manojanasuri16/RetroTorch), [RetroSend](https://github.com/manojanasuri16/RetroSend). All apps, guides and open-source repos are listed on [RetroArchive](https://manojanasuri16.github.io/RetroArchive/) (see the [Open source page](https://manojanasuri16.github.io/RetroArchive/opensource/)); the build toolchain is [symbian-s60v3-toolchain](https://github.com/manojanasuri16/symbian-s60v3-toolchain).
+Extracted from [RetroTele](https://github.com/manojanasuri16/RetroTele), [RetroYTM](https://github.com/manojanasuri16/RetroYTM), [RetroTorch](https://github.com/manojanasuri16/RetroTorch), [RetroSend](https://github.com/manojanasuri16/RetroSend). All apps, guides and open-source repos are listed on [RetroArchive](https://manojanasuri16.github.io/RetroArchive/) (see the [Open source page](https://manojanasuri16.github.io/RetroArchive/opensource/)); the build toolchain is [symbian-s60v3-toolchain](https://github.com/manojanasuri16/symbian-s60v3-toolchain).
